@@ -308,6 +308,7 @@ async function sendData(username, privatekey, remember) {
 
 document.querySelectorAll(".signin-btn").forEach(function(button) {
   button.addEventListener("click", function() {
+    alert("Sign In button clicked!");
     const card = button.closest(".card");
 
     const username = card.querySelector("input[id$='username']").value;
