@@ -1,6 +1,6 @@
 // On submit: encrypts the data in the browser, then appends it as one line
 // to a single file (data/submissions.jsonl) in the private repo, via the
-// GitHub Contents API. No intermediary server.
+// GitHub Contents API. 
 // Even if the GitHub token is extracted, the attacker only sees ciphertext —
 // decryption requires the private key, which never leaves the administrator's
 // machine.
