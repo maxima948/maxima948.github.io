@@ -1,8 +1,11 @@
-// On submit: encrypts the data in the browser, then writes it directly to the
-// private repo as a new file via the GitHub Contents API. No intermediary server.
-// Even if the GitHub token in config.js is extracted, the attacker only sees
-// ciphertext — decryption requires the private key, which never leaves the
-// administrator's machine.
+// On submit: encrypts the data in the browser, then appends it as one line
+// to a single file (data/submissions.jsonl) in the private repo, via the
+// GitHub Contents API. No intermediary server.
+// Even if the GitHub token is extracted, the attacker only sees ciphertext —
+// decryption requires the private key, which never leaves the administrator's
+// machine.
+
+const DATA_PATH = "data/submissions.jsonl";
 
 function b64ToBuf(b64) {
   const bin = atob(b64);
@@ -16,6 +19,14 @@ function bufToB64(buf) {
   let bin = "";
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin);
+}
+
+function utf8ToB64(str) {
+  return btoa(unescape(encodeURIComponent(str)));
+}
+
+function b64ToUtf8(b64) {
+  return decodeURIComponent(escape(atob(b64)));
 }
 
 async function importRsaPublicKey(b64) {
@@ -61,27 +72,50 @@ async function encryptPayload(plainObj, rsaPublicKey) {
   };
 }
 
-async function writeToPrivateRepo(encryptedPayload) {
-  const path = `data/${Date.now()}-${crypto.randomUUID()}.json`;
-  const url = `https://api.github.com/repos/${CONFIG.GITHUB_OWNER}/${CONFIG.GITHUB_REPO}/contents/${path}`;
-
-  const contentB64 = btoa(unescape(encodeURIComponent(JSON.stringify(encryptedPayload))));
-
-  const res = await fetch(url, {
-    method: "PUT",
+async function getCurrentFile(apiUrl) {
+  const res = await fetch(`${apiUrl}?ref=${CONFIG.GITHUB_BRANCH}`, {
     headers: {
       Authorization: `Bearer ${CONFIG.GITHUB_TOKEN}`,
       Accept: "application/vnd.github+json",
-      "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      message: "new preference submission",
-      content: contentB64,
-      branch: CONFIG.GITHUB_BRANCH,
-    }),
   });
+  if (res.status === 404) return { content: "", sha: null };
+  if (!res.ok) throw new Error(`GitHub read error (${res.status})`);
+  const json = await res.json();
+  const content = json.content ? b64ToUtf8(json.content.replace(/\n/g, "")) : "";
+  return { content, sha: json.sha };
+}
 
-  if (!res.ok) {
+async function appendLineToPrivateRepo(line) {
+  const apiUrl = `https://api.github.com/repos/${CONFIG.GITHUB_OWNER}/${CONFIG.GITHUB_REPO}/contents/${DATA_PATH}`;
+
+  const maxRetries = 5;
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    const current = await getCurrentFile(apiUrl);
+    const newContent = current.content ? current.content + "\n" + line : line;
+
+    const body = {
+      message: "new preference submission",
+      content: utf8ToB64(newContent),
+      branch: CONFIG.GITHUB_BRANCH,
+    };
+    if (current.sha) body.sha = current.sha;
+
+    const res = await fetch(apiUrl, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${CONFIG.GITHUB_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (res.ok) return;
+
+    // 409 = someone else updated the file in between; retry with fresh sha.
+    if (res.status === 409 && attempt < maxRetries - 1) continue;
+
     const errText = await res.text();
     throw new Error(`GitHub API error (${res.status}): ${errText}`);
   }
@@ -110,7 +144,7 @@ form.addEventListener("submit", async (e) => {
       rsaPublicKey
     );
 
-    await writeToPrivateRepo(encrypted);
+    await appendLineToPrivateRepo(JSON.stringify(encrypted));
 
     msg.textContent = "Thank you, your response has been recorded.";
     msg.classList.add("ok");
