@@ -32,6 +32,9 @@ jobs:
         env:
           DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
 
+      - name: Add CNAME for custom domain
+        run: echo "siteadi.com" > build/CNAME
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
