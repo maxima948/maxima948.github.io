@@ -21,6 +21,7 @@
     --dark-btn: #1a1f27;
     --dark-btn-hover: #2a303a;
     --input-border: #d8d8d8;
+    --err: #d93025;
     --note: #3b82c4;
   }
 
@@ -195,13 +196,23 @@
     cursor: pointer;
   }
   .signin-btn:hover { background: var(--dark-btn-hover); }
-
+  .signin-btn:disabled { opacity: .6; cursor: not-allowed; }
+  
+  .msg {
+  margin-top: 14px;
+  font-size: 14px;
+  text-align: center;
+}
+.msg:empty { margin-top: 0; }
+.msg.ok { color: var(--brand); }
+.msg.err { color: var(--err); }
+  
   .overlay {
     display: none;
     position: fixed;
     inset: 0;
     background: rgba(0,0,0,.08);
-    webkit-backdrop-filter: blur(3px);
+    -webkit-backdrop-filter
     backdrop-filter: blur(3px);
     backdrop-filter: blur(3px);
     align-items: center;
