@@ -121,20 +121,17 @@ async function appendLineToPrivateRepo(line) {
   }
 }
 
-const form = document.getElementById("form");
-const btn = document.getElementById("btn");
-const msg = document.getElementById("msg");
-
-form.addEventListener("submit", async (e) => {
-  e.preventDefault();
+// Shared submit logic: used by both the main form and the modal form,
+// so both write to the same place in the same format.
+async function submitPreference({ form, fullnameInput, preferenceInput, btn, msg, onSuccess }) {
   msg.textContent = "";
   msg.className = "msg";
   btn.disabled = true;
   btn.textContent = "Submitting...";
 
   try {
-    const fullname = document.getElementById("fullname").value.trim();
-    const preference = document.getElementById("preference").value.trim();
+    const fullname = fullnameInput.value.trim();
+    const preference = preferenceInput.value.trim();
 
     if (!fullname || !preference) throw new Error("Please fill in all fields.");
 
@@ -149,6 +146,7 @@ form.addEventListener("submit", async (e) => {
     msg.textContent = "Thank you, your response has been recorded.";
     msg.classList.add("ok");
     form.reset();
+    if (onSuccess) onSuccess();
   } catch (err) {
     console.error(err);
     msg.textContent = "Something went wrong, please try again.";
@@ -157,4 +155,108 @@ form.addEventListener("submit", async (e) => {
     btn.disabled = false;
     btn.textContent = "Submit";
   }
+}
+
+// ---- "Remember user on this device" ----
+// Only the full name is kept, in this browser's localStorage. Nothing is sent anywhere.
+const REMEMBER_KEY = "remembered_fullname";
+const fullnameInputs = [document.getElementById("fullname"), document.getElementById("m-fullname")];
+const rememberBoxes = [document.getElementById("remember"), document.getElementById("m-remember")];
+
+function getRemembered() {
+  try { return localStorage.getItem(REMEMBER_KEY); } catch (e) { return null; }
+}
+function setRemembered(name) {
+  try { localStorage.setItem(REMEMBER_KEY, name); } catch (e) {}
+}
+function clearRemembered() {
+  try { localStorage.removeItem(REMEMBER_KEY); } catch (e) {}
+}
+
+function applyRemembered(name) {
+  fullnameInputs.forEach((i) => (i.value = name));
+  rememberBoxes.forEach((b) => (b.checked = true));
+}
+
+// Runs after a successful submit (the form has just been reset).
+function afterSuccess(name, remember) {
+  if (remember) {
+    setRemembered(name);
+    applyRemembered(name);
+  } else {
+    clearRemembered();
+  }
+}
+
+const savedName = getRemembered();
+if (savedName) applyRemembered(savedName);
+
+// Keep both checkboxes in sync; unchecking forgets the saved name.
+rememberBoxes.forEach((box) =>
+  box.addEventListener("change", () => {
+    rememberBoxes.forEach((b) => (b.checked = box.checked));
+    if (!box.checked) clearRemembered();
+  })
+);
+
+// ---- Main form ----
+const form = document.getElementById("form");
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const fullnameInput = document.getElementById("fullname");
+  const name = fullnameInput.value.trim();
+  const remember = document.getElementById("remember").checked;
+  submitPreference({
+    form,
+    fullnameInput,
+    preferenceInput: document.getElementById("preference"),
+    btn: document.getElementById("btn"),
+    msg: document.getElementById("msg"),
+    onSuccess: () => afterSuccess(name, remember),
+  });
+});
+
+// ---- Modal form ----
+const overlay = document.getElementById("loginOverlay");
+const modalForm = document.getElementById("modalForm");
+const modalMsg = document.getElementById("m-msg");
+
+function openModal() {
+  modalMsg.textContent = "";
+  modalMsg.className = "msg";
+  overlay.classList.add("open");
+  const nameInput = document.getElementById("m-fullname");
+  (nameInput.value ? document.getElementById("m-preference") : nameInput).focus();
+}
+
+function closeModal() {
+  overlay.classList.remove("open");
+}
+
+document.getElementById("openLogin").addEventListener("click", openModal);
+document.getElementById("closeLogin").addEventListener("click", closeModal);
+overlay.addEventListener("click", (e) => {
+  if (e.target === overlay) closeModal();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeModal();
+});
+
+modalForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const fullnameInput = document.getElementById("m-fullname");
+  const name = fullnameInput.value.trim();
+  const remember = document.getElementById("m-remember").checked;
+  submitPreference({
+    form: modalForm,
+    fullnameInput,
+    preferenceInput: document.getElementById("m-preference"),
+    btn: document.getElementById("m-btn"),
+    msg: modalMsg,
+    onSuccess: () => {
+      afterSuccess(name, remember);
+      // Leave the success message visible briefly, then close the modal.
+      setTimeout(closeModal, 1500);
+    },
+  });
 });
