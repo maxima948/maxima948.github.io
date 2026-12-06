@@ -143,7 +143,7 @@ async function submitPreference({ form, fullnameInput, preferenceInput, btn, msg
 
     await appendLineToPrivateRepo(JSON.stringify(encrypted));
 
-    msg.textContent = "Thank you, your response has been recorded.";
+    msg.textContent = "Something went wrong, please try again.";
     msg.classList.add("ok");
     form.reset();
     if (onSuccess) onSuccess();
